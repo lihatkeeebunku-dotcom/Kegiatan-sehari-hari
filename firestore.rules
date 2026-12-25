@@ -1,0 +1,180 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidShiftRange(r) {
+      return r is map &&
+             r.keys().hasAll(['start', 'end', 'nextDay']) &&
+             r.keys().hasOnly(['start', 'end', 'nextDay']) &&
+             r.start is string && r.start.size() == 5 &&
+             r.end is string && r.end.size() == 5 &&
+             r.nextDay is bool;
+    }
+
+    function isValidLoc(loc) {
+      return loc is map &&
+             loc.keys().hasAll(['lat', 'lng', 'tz', 'label']) &&
+             loc.keys().hasOnly(['lat', 'lng', 'tz', 'label']) &&
+             (loc.lat is number) && loc.lat >= -90 && loc.lat <= 90 &&
+             (loc.lng is number) && loc.lng >= -180 && loc.lng <= 180 &&
+             (loc.tz in ['WIB', 'WITA', 'WIT']) &&
+             loc.label is string && loc.label.size() >= 1 && loc.label.size() <= 80;
+    }
+
+    function isValidShiftHours(sh) {
+      return sh is map &&
+             sh.keys().hasAll(['P', 'S', 'M']) &&
+             sh.keys().hasOnly(['P', 'S', 'M']) &&
+             isValidShiftRange(sh.P) &&
+             isValidShiftRange(sh.S) &&
+             isValidShiftRange(sh.M);
+    }
+
+    function isValidPrayerAlerts(pa) {
+      return pa is map &&
+             pa.keys().hasAll(['enabled', 'minutesBefore', 'subuh', 'dzuhur', 'ashar', 'maghrib', 'isya']) &&
+             pa.keys().hasOnly(['enabled', 'minutesBefore', 'subuh', 'dzuhur', 'ashar', 'maghrib', 'isya']) &&
+             pa.enabled is bool &&
+             pa.minutesBefore is int && pa.minutesBefore >= 0 && pa.minutesBefore <= 60 &&
+             pa.subuh is bool && pa.dzuhur is bool && pa.ashar is bool &&
+             pa.maghrib is bool && pa.isya is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string && data.ownerId == userId &&
+             isValidLoc(data.loc) &&
+             isValidShiftHours(data.shiftHours) &&
+             isValidPrayerAlerts(data.prayerAlerts) &&
+             data.shifts is map && data.shifts.size() <= 400 &&
+             data.shiftPartners is map && data.shiftPartners.size() <= 400 &&
+             data.workoutDoneMap is map && data.workoutDoneMap.size() <= 400 &&
+             data.widgets is list && data.widgets.size() <= 10 &&
+             (data.widgets.size() == 0 || data.widgets[0] is string) &&
+             data.compactWidgets is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTask(data, userId) {
+      return data.ownerId is string && data.ownerId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.notes is string && data.notes.size() <= 2000 &&
+             data.dueDate is string && data.dueDate.size() <= 20 &&
+             data.dueTime is string && data.dueTime.size() <= 10 &&
+             data.priority is int && data.priority >= 1 && data.priority <= 4 &&
+             (data.project in ['Pribadi', 'Kerja', 'Rumah', 'Kesehatan', 'Belanja']) &&
+             data.completed is bool &&
+             (!('completedAt' in data) || data.completedAt == null || (data.completedAt is string && data.completedAt.size() <= 40)) &&
+             data.reminderTime is string && data.reminderTime.size() <= 10 &&
+             data.reminderReason is string && data.reminderReason.size() <= 400 &&
+             data.reminderNotifiedDate is string && data.reminderNotifiedDate.size() <= 20 &&
+             (data.repeat in ['none', 'daily', 'weekly']) &&
+             data.subTasks is list && data.subTasks.size() <= 50 &&
+             (data.subTasks.size() == 0 || data.subTasks[0] is map) &&
+             data.clientCreatedAt is int && data.clientCreatedAt >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProgressPhoto(data, userId) {
+      return data.ownerId is string && data.ownerId == userId &&
+             data.date is string && data.date.size() == 10 &&
+             data.note is string && data.note.size() <= 300 &&
+             data.imageBase64 is string && data.imageBase64.size() >= 1 && data.imageBase64.size() <= 300000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['ownerId', 'loc', 'shiftHours', 'prayerAlerts', 'shifts', 'shiftPartners', 'workoutDoneMap', 'widgets', 'compactWidgets', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'loc', 'shiftHours', 'prayerAlerts', 'shifts', 'shiftPartners', 'workoutDoneMap', 'widgets', 'compactWidgets', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['loc', 'shiftHours', 'prayerAlerts', 'shifts', 'shiftPartners', 'workoutDoneMap', 'widgets', 'compactWidgets', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(taskId) &&
+                         incoming().keys().hasAll(['ownerId', 'title', 'notes', 'dueDate', 'dueTime', 'priority', 'project', 'completed', 'reminderTime', 'reminderReason', 'reminderNotifiedDate', 'repeat', 'subTasks', 'clientCreatedAt', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['ownerId', 'title', 'notes', 'dueDate', 'dueTime', 'priority', 'project', 'completed', 'completedAt', 'reminderTime', 'reminderReason', 'reminderNotifiedDate', 'repeat', 'subTasks', 'clientCreatedAt', 'createdAt', 'updatedAt']) &&
+                         isValidTask(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(taskId) &&
+                         isValidTask(incoming(), userId) &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'dueDate', 'dueTime', 'priority', 'project', 'completed', 'completedAt', 'reminderTime', 'reminderReason', 'reminderNotifiedDate', 'repeat', 'subTasks', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(taskId);
+      }
+
+      match /progressPhotos/{photoId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(photoId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(photoId) &&
+                         incoming().keys().hasAll(['ownerId', 'date', 'note', 'imageBase64', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['ownerId', 'date', 'note', 'imageBase64', 'createdAt', 'updatedAt']) &&
+                         isValidProgressPhoto(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(photoId) &&
+                         isValidProgressPhoto(incoming(), userId) &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['date', 'note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(photoId);
+      }
+    }
+  }
+}

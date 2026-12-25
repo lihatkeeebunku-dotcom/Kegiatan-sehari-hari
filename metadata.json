@@ -1,0 +1,6 @@
+{
+  "name": "Jaga Harian",
+  "description": "Perencana kegiatan harian untuk pekerja shift dengan manajemen tugas AI, jadwal shift & partner jaga, jadwal sholat Kemenag, pelatih workout AI, dan sinkronisasi cloud Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

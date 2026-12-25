@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil dan preferensi perencana harian pekerja shift per pengguna.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID pemilik akun Google." },
+        "loc": { "type": "object", "description": "Koordinat manual (lat, lng, tz, label) untuk jadwal sholat Kemenag." },
+        "shiftHours": { "type": "object", "description": "Jam kerja kustom untuk shift P, S, dan M (start, end, nextDay)." },
+        "prayerAlerts": { "type": "object", "description": "Pengaturan notifikasi pengingat 5 waktu sholat." },
+        "shifts": { "type": "object", "description": "Peta tanggal YYYY-MM-DD ke kode shift P/S/M/L." },
+        "shiftPartners": { "type": "object", "description": "Peta tanggal YYYY-MM-DD ke daftar nama partner jaga." },
+        "workoutDoneMap": { "type": "object", "description": "Peta tanggal YYYY-MM-DD ke status selesai workout." },
+        "widgets": { "type": "array", "description": "Urutan dan visibilitas widget dashboard Beranda." },
+        "compactWidgets": { "type": "boolean", "description": "Mode tampilan ringkas dashboard Beranda." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembuatan profil." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembaruan profil." }
+      },
+      "required": ["ownerId", "loc", "shiftHours", "prayerAlerts", "shifts", "shiftPartners", "workoutDoneMap", "widgets", "compactWidgets", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Tugas harian pekerja shift dengan pengingat AI dan sub-tugas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID pemilik tugas." },
+        "title": { "type": "string", "description": "Judul tugas." },
+        "notes": { "type": "string", "description": "Catatan tambahan." },
+        "dueDate": { "type": "string", "description": "Tanggal jatuh tempo YYYY-MM-DD atau kosong." },
+        "dueTime": { "type": "string", "description": "Jam jatuh tempo HH:mm atau kosong." },
+        "priority": { "type": "integer", "description": "Prioritas 1 (tertinggi) sampai 4 (rendah)." },
+        "project": { "type": "string", "enum": ["Pribadi", "Kerja", "Rumah", "Kesehatan", "Belanja"], "description": "Kategori proyek." },
+        "completed": { "type": "boolean", "description": "Status selesai." },
+        "completedAt": { "type": "string", "description": "Waktu selesai opsional." },
+        "reminderTime": { "type": "string", "description": "Jam pengingat HH:mm atau kosong." },
+        "reminderReason": { "type": "string", "description": "Alasan penjadwalan pengingat dari AI." },
+        "reminderNotifiedDate": { "type": "string", "description": "Tanggal terakhir notifikasi terkirim." },
+        "repeat": { "type": "string", "enum": ["none", "daily", "weekly"], "description": "Pola pengulangan tugas." },
+        "subTasks": { "type": "array", "description": "Daftar checklist sub-tugas." },
+        "clientCreatedAt": { "type": "integer", "description": "Epoch milidetik pembuatan di klien." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembuatan." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembaruan." }
+      },
+      "required": ["ownerId", "title", "notes", "dueDate", "dueTime", "priority", "project", "completed", "reminderTime", "reminderReason", "reminderNotifiedDate", "repeat", "subTasks", "clientCreatedAt", "createdAt", "updatedAt"]
+    },
+    "ProgressPhoto": {
+      "title": "ProgressPhoto",
+      "description": "Dokumentasi foto progres kebugaran bertanggal milik pengguna.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID pemilik foto." },
+        "date": { "type": "string", "description": "Tanggal foto YYYY-MM-DD." },
+        "note": { "type": "string", "description": "Catatan progres singkat." },
+        "imageBase64": { "type": "string", "description": "Thumbnail JPEG terkompresi dalam base64." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembuatan." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembaruan." }
+      },
+      "required": ["ownerId", "date", "note", "imageBase64", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Dokumen profil dan pengaturan shift/sholat/widget per pengguna."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Subkoleksi tugas milik pengguna."
+    },
+    "/users/{userId}/progressPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/ProgressPhoto" },
+      "description": "Subkoleksi foto progres bertanggal milik pengguna."
+    }
+  }
+}
